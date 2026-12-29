@@ -16,20 +16,21 @@ A lightweight FastAPI service for managing appointment reminders, structured wit
 - **Pattern:** Pragmatic Clean Architecture, organized by feature.
 - **Core / Shared Split:**
   - `src/core/` — external I/O and infrastructure (e.g., `db/` with `domain/` protocol and `data/` SQLite implementation).
-  - `src/shared/` — pure utilities (planned for `clock`, `id_generator`, etc.).
+  - `src/shared/` — pure utilities (e.g., `id_generator.py`).
   - `src/features/` — self-contained feature modules (e.g., `reminders/`).
 
 ```text
 .
 ├── main.py                     # Root ASGI entrypoint (`main:app`, `uv run server`)
 ├── src/
-│   ├── app.py                  # FastAPI app factory (`create_app`) & `/health`
+│   ├── app.py                  # FastAPI app factory (`create_app`), lifespan & `/health`
 │   ├── core/
 │   │   └── db/
 │   │       ├── domain/         # Driver-agnostic `DatabaseProvider` protocol
 │   │       └── data/           # `SQLiteDatabase` (`:memory:`) implementation
+│   ├── shared/                 # Pure utilities (`id_generator.py`)
 │   └── features/
-│       └── reminders/          # Reminders router & Pydantic schemas
+│       └── reminders/          # `domain/`, `data/`, `service.py`, `dependencies.py`, `schemas.py`, `router.py`
 └── tests/                      # Mirrors `src/` (`core/`, `features/`, `test_health.py`)
 ```
 
@@ -73,7 +74,7 @@ Returns server health status.
 
 ### `POST /reminders`
 
-Creates a reminder (in-memory for now).
+Validates and stores a reminder in SQLite with `status: "PENDING"` and computed `scheduledSendAt` (in UTC).
 
 **Request Body:**
 
@@ -81,17 +82,32 @@ Creates a reminder (in-memory for now).
 {
   "customerName": "Maria Silva",
   "email": "maria@email.com",
-  "appointmentDate": "2025-03-01T14:00:00",
+  "appointmentDate": "2025-03-01T14:00:00Z",
   "reminderHoursBefore": 24
 }
 ```
 
-`reminderHoursBefore` accepts positive integers or floats (e.g., `1.5`).
+- `customerName` must be non-empty.
+- `email` must be a valid email address.
+- `appointmentDate` must be a valid ISO 8601 date (naive dates are treated as UTC).
+- `reminderHoursBefore` must be `> 0` and accepts integers or floats (e.g., `23.5` for 23h 30m).
 
 **Response (`201 Created`):**
 
-Returns the created reminder payload.
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "customerName": "Maria Silva",
+  "email": "maria@email.com",
+  "appointmentDate": "2025-03-01T14:00:00Z",
+  "reminderHoursBefore": 24.0,
+  "scheduledSendAt": "2025-02-28T14:00:00Z",
+  "status": "PENDING"
+}
+```
+
+`status` values: `PENDING` | `SENT` | `FAILED`.
 
 ### `GET /reminders`
 
-Returns the list of reminders (`list[Any]`).
+Returns all stored reminders (`list[ReminderResponse]`).
