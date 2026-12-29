@@ -161,7 +161,7 @@ The protocol-driven layout makes scaling individual layers straightforward witho
 
 ## Out of Scope (MVP Boundaries)
 
-Intentionally excluded from this MVP per project guardrails:
+Intentionally excluded for this MVP:
 - Real SMTP, SendGrid, SES, SMS, or WhatsApp delivery
 - Authentication, authorization, or API key management
 - Frontend UI
