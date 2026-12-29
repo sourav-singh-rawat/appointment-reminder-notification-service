@@ -13,8 +13,10 @@ class FakeReminderRepository(ReminderRepository):
         self.items.append(reminder)
         return reminder
 
-    def list_all(self) -> list[Reminder]:
-        return list(self.items)
+    def list_all(self, status: ReminderStatus | None = None) -> list[Reminder]:
+        if status is None:
+            return list(self.items)
+        return [item for item in self.items if item.status == status]
 
 
 def test_calculate_scheduled_send_at_integer_and_float() -> None:
@@ -90,3 +92,45 @@ def test_service_default_id_generator_produces_unique_ids() -> None:
     assert second.id
     assert first.id != second.id
     assert len(service.list_reminders()) == 2
+
+
+def test_service_list_reminders_filters_by_status() -> None:
+    repo = FakeReminderRepository()
+    appointment = datetime(2025, 3, 1, 14, 0, 0, tzinfo=timezone.utc)
+    scheduled = datetime(2025, 2, 28, 14, 0, 0, tzinfo=timezone.utc)
+    pending = Reminder(
+        id="rem-pending",
+        customer_name="Pending User",
+        email="pending@email.com",
+        appointment_date=appointment,
+        reminder_hours_before=24.0,
+        scheduled_send_at=scheduled,
+        status=ReminderStatus.PENDING,
+    )
+    sent = Reminder(
+        id="rem-sent",
+        customer_name="Sent User",
+        email="sent@email.com",
+        appointment_date=appointment,
+        reminder_hours_before=24.0,
+        scheduled_send_at=scheduled,
+        status=ReminderStatus.SENT,
+    )
+    failed = Reminder(
+        id="rem-failed",
+        customer_name="Failed User",
+        email="failed@email.com",
+        appointment_date=appointment,
+        reminder_hours_before=24.0,
+        scheduled_send_at=scheduled,
+        status=ReminderStatus.FAILED,
+    )
+    repo.create(pending)
+    repo.create(sent)
+    repo.create(failed)
+
+    service = ReminderService(repository=repo)
+    assert service.list_reminders() == [pending, sent, failed]
+    assert service.list_reminders(status=ReminderStatus.PENDING) == [pending]
+    assert service.list_reminders(status=ReminderStatus.SENT) == [sent]
+    assert service.list_reminders(status=ReminderStatus.FAILED) == [failed]

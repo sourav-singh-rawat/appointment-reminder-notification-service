@@ -110,4 +110,4 @@ Validates and stores a reminder in SQLite with `status: "PENDING"` and computed 
 
 ### `GET /reminders`
 
-Returns all stored reminders (`list[ReminderResponse]`).
+Returns stored reminders (`list[ReminderResponse]`), optionally filtered by status query parameter (`?status=PENDING`, `?status=SENT`, or `?status=FAILED`).

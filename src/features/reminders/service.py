@@ -43,5 +43,5 @@ class ReminderService:
         )
         return self._repository.create(reminder)
 
-    def list_reminders(self) -> list[Reminder]:
-        return self._repository.list_all()
+    def list_reminders(self, status: ReminderStatus | None = None) -> list[Reminder]:
+        return self._repository.list_all(status=status)

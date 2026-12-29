@@ -1,7 +1,12 @@
+from datetime import datetime, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 
 from src.app import create_app
+from src.core.db import SQLiteDatabase
+from src.features.reminders.data import SQLiteReminderRepository
+from src.features.reminders.domain import Reminder, ReminderStatus
 
 
 def test_create_and_list_reminders() -> None:
@@ -156,3 +161,85 @@ def test_create_reminder_normalizes_naive_and_offset_dates() -> None:
         for data in (naive_resp.json(), offset_resp.json()):
             assert data["appointmentDate"] == "2025-03-01T14:00:00Z"
             assert data["scheduledSendAt"] == "2025-02-28T14:00:00Z"
+
+
+def test_list_reminders_filter_by_status() -> None:
+    db = SQLiteDatabase()
+    with TestClient(create_app(db=db)) as client:
+        pending_resp = client.post(
+            "/reminders",
+            json={
+                "customerName": "Pending User",
+                "email": "pending@email.com",
+                "appointmentDate": "2025-03-01T14:00:00Z",
+                "reminderHoursBefore": 24,
+            },
+        )
+        assert pending_resp.status_code == 201
+        pending_id = pending_resp.json()["id"]
+
+        repo = SQLiteReminderRepository(db)
+        appointment = datetime(2025, 3, 1, 14, 0, 0, tzinfo=timezone.utc)
+        scheduled = datetime(2025, 2, 28, 14, 0, 0, tzinfo=timezone.utc)
+        repo.create(
+            Reminder(
+                id="rem-sent",
+                customer_name="Sent User",
+                email="sent@email.com",
+                appointment_date=appointment,
+                reminder_hours_before=24.0,
+                scheduled_send_at=scheduled,
+                status=ReminderStatus.SENT,
+            )
+        )
+        repo.create(
+            Reminder(
+                id="rem-failed",
+                customer_name="Failed User",
+                email="failed@email.com",
+                appointment_date=appointment,
+                reminder_hours_before=24.0,
+                scheduled_send_at=scheduled,
+                status=ReminderStatus.FAILED,
+            )
+        )
+
+        all_resp = client.get("/reminders")
+        assert all_resp.status_code == 200
+        assert len(all_resp.json()) == 3
+
+        pending_list = client.get("/reminders?status=PENDING")
+        assert pending_list.status_code == 200
+        assert [item["id"] for item in pending_list.json()] == [pending_id]
+
+        sent_list = client.get("/reminders?status=SENT")
+        assert sent_list.status_code == 200
+        assert [item["id"] for item in sent_list.json()] == ["rem-sent"]
+
+        failed_list = client.get("/reminders?status=FAILED")
+        assert failed_list.status_code == 200
+        assert [item["id"] for item in failed_list.json()] == ["rem-failed"]
+
+
+def test_list_reminders_filter_no_matches() -> None:
+    with TestClient(create_app()) as client:
+        create_resp = client.post(
+            "/reminders",
+            json={
+                "customerName": "Maria Silva",
+                "email": "maria@email.com",
+                "appointmentDate": "2025-03-01T14:00:00Z",
+                "reminderHoursBefore": 24,
+            },
+        )
+        assert create_resp.status_code == 201
+
+        sent_list = client.get("/reminders?status=SENT")
+        assert sent_list.status_code == 200
+        assert sent_list.json() == []
+
+
+def test_list_reminders_invalid_status_returns_422() -> None:
+    with TestClient(create_app()) as client:
+        response = client.get("/reminders?status=INVALID")
+        assert response.status_code == 422

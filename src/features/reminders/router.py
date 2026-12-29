@@ -1,8 +1,9 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from src.features.reminders.dependencies import get_reminder_service
+from src.features.reminders.domain import ReminderStatus
 from src.features.reminders.schemas import ReminderCreate, ReminderResponse
 from src.features.reminders.service import ReminderService
 
@@ -21,5 +22,9 @@ def create_reminder(
 @router.get("", response_model=list[ReminderResponse])
 def list_reminders(
     service: Annotated[ReminderService, Depends(get_reminder_service)],
+    status_filter: Annotated[ReminderStatus | None, Query(alias="status")] = None,
 ) -> list[ReminderResponse]:
-    return [ReminderResponse.model_validate(item) for item in service.list_reminders()]
+    return [
+        ReminderResponse.model_validate(item)
+        for item in service.list_reminders(status=status_filter)
+    ]

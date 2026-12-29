@@ -46,16 +46,27 @@ class SQLiteReminderRepository(ReminderRepository):
             )
         return reminder
 
-    def list_all(self) -> list[Reminder]:
+    def list_all(self, status: ReminderStatus | None = None) -> list[Reminder]:
         with self._db.session() as conn:
             self._ensure_table(conn)
-            rows = conn.execute(
-                """
-                SELECT id, customer_name, email, appointment_date,
-                       reminder_hours_before, scheduled_send_at, status
-                FROM reminders
-                """
-            ).fetchall()
+            if status is None:
+                rows = conn.execute(
+                    """
+                    SELECT id, customer_name, email, appointment_date,
+                           reminder_hours_before, scheduled_send_at, status
+                    FROM reminders
+                    """
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT id, customer_name, email, appointment_date,
+                           reminder_hours_before, scheduled_send_at, status
+                    FROM reminders
+                    WHERE status = ?
+                    """,
+                    (status.value,),
+                ).fetchall()
         return [
             Reminder(
                 id=row["id"],
