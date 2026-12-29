@@ -5,6 +5,7 @@ from enum import StrEnum
 
 class ReminderStatus(StrEnum):
     PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
     SENT = "SENT"
     FAILED = "FAILED"
 
@@ -18,3 +19,5 @@ class Reminder:
     reminder_hours_before: float
     scheduled_send_at: datetime
     status: ReminderStatus
+    sent_at: datetime | None = None
+    error_message: str | None = None

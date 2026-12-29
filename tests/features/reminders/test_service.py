@@ -1,5 +1,11 @@
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
+from src.core.notifications import (
+    NotificationMessage,
+    NotificationProvider,
+    NotificationResult,
+)
 from src.features.reminders.domain import Reminder, ReminderRepository, ReminderStatus
 from src.features.reminders.schemas import ReminderCreate
 from src.features.reminders.service import ReminderService, calculate_scheduled_send_at
@@ -17,6 +23,61 @@ class FakeReminderRepository(ReminderRepository):
         if status is None:
             return list(self.items)
         return [item for item in self.items if item.status == status]
+
+    def claim_due(self, now: datetime) -> list[Reminder]:
+        claimed: list[Reminder] = []
+        updated: list[Reminder] = []
+        for item in self.items:
+            if item.status == ReminderStatus.PENDING and item.scheduled_send_at <= now:
+                processing = replace(item, status=ReminderStatus.PROCESSING)
+                claimed.append(processing)
+                updated.append(processing)
+            else:
+                updated.append(item)
+        self.items = updated
+        return claimed
+
+    def mark_sent(self, reminder_id: str, sent_at: datetime) -> None:
+        self.items = [
+            replace(
+                item,
+                status=ReminderStatus.SENT,
+                sent_at=sent_at,
+                error_message=None,
+            )
+            if item.id == reminder_id
+            else item
+            for item in self.items
+        ]
+
+    def mark_failed(self, reminder_id: str, error_message: str) -> None:
+        self.items = [
+            replace(
+                item,
+                status=ReminderStatus.FAILED,
+                error_message=error_message,
+            )
+            if item.id == reminder_id
+            else item
+            for item in self.items
+        ]
+
+
+class FakeNotificationProvider(NotificationProvider):
+    def __init__(
+        self,
+        result: NotificationResult | None = None,
+        error: Exception | None = None,
+    ) -> None:
+        self._result = result or NotificationResult(success=True, detail="sent ok")
+        self._error = error
+        self.sent_messages: list[NotificationMessage] = []
+
+    def send(self, message: NotificationMessage) -> NotificationResult:
+        self.sent_messages.append(message)
+        if self._error is not None:
+            raise self._error
+        return self._result
 
 
 def test_calculate_scheduled_send_at_integer_and_float() -> None:
@@ -134,3 +195,114 @@ def test_service_list_reminders_filters_by_status() -> None:
     assert service.list_reminders(status=ReminderStatus.PENDING) == [pending]
     assert service.list_reminders(status=ReminderStatus.SENT) == [sent]
     assert service.list_reminders(status=ReminderStatus.FAILED) == [failed]
+
+
+def test_send_due_reminders_transitions_to_sent_and_skips_future() -> None:
+    now = datetime(2025, 2, 28, 14, 0, 0, tzinfo=timezone.utc)
+    repo = FakeReminderRepository()
+    provider = FakeNotificationProvider(
+        result=NotificationResult(success=True, detail="delivered")
+    )
+    due = Reminder(
+        id="rem-due",
+        customer_name="Due User",
+        email="due@email.com",
+        appointment_date=datetime(2025, 3, 1, 14, 0, 0, tzinfo=timezone.utc),
+        reminder_hours_before=24.0,
+        scheduled_send_at=now,
+        status=ReminderStatus.PENDING,
+    )
+    future = Reminder(
+        id="rem-future",
+        customer_name="Future User",
+        email="future@email.com",
+        appointment_date=datetime(2025, 3, 5, 14, 0, 0, tzinfo=timezone.utc),
+        reminder_hours_before=24.0,
+        scheduled_send_at=datetime(2025, 3, 4, 14, 0, 0, tzinfo=timezone.utc),
+        status=ReminderStatus.PENDING,
+    )
+    repo.create(due)
+    repo.create(future)
+
+    service = ReminderService(
+        repository=repo,
+        notification_provider=provider,
+        clock=lambda: now,
+    )
+
+    logs = service.send_due_reminders()
+    assert logs == ["delivered"]
+    assert len(provider.sent_messages) == 1
+
+    sent_items = repo.list_all(status=ReminderStatus.SENT)
+    assert len(sent_items) == 1
+    assert sent_items[0].id == "rem-due"
+    assert sent_items[0].sent_at == now
+    assert sent_items[0].error_message is None
+
+    pending_items = repo.list_all(status=ReminderStatus.PENDING)
+    assert [item.id for item in pending_items] == ["rem-future"]
+
+    # Second run does not re-send already sent/claimed reminders
+    assert service.send_due_reminders() == []
+    assert len(provider.sent_messages) == 1
+
+
+def test_send_due_reminders_marks_failed_on_unsuccessful_result() -> None:
+    now = datetime(2025, 2, 28, 14, 0, 0, tzinfo=timezone.utc)
+    repo = FakeReminderRepository()
+    provider = FakeNotificationProvider(
+        result=NotificationResult(success=False, detail="provider error")
+    )
+    repo.create(
+        Reminder(
+            id="rem-1",
+            customer_name="Maria Silva",
+            email="maria@email.com",
+            appointment_date=datetime(2025, 3, 1, 14, 0, 0, tzinfo=timezone.utc),
+            reminder_hours_before=24.0,
+            scheduled_send_at=now,
+            status=ReminderStatus.PENDING,
+        )
+    )
+    service = ReminderService(
+        repository=repo,
+        notification_provider=provider,
+        clock=lambda: now,
+    )
+
+    logs = service.send_due_reminders()
+    assert logs == []
+    failed_items = repo.list_all(status=ReminderStatus.FAILED)
+    assert len(failed_items) == 1
+    assert failed_items[0].error_message == "provider error"
+    assert failed_items[0].sent_at is None
+
+
+def test_send_due_reminders_marks_failed_on_exception() -> None:
+    now = datetime(2025, 2, 28, 14, 0, 0, tzinfo=timezone.utc)
+    repo = FakeReminderRepository()
+    provider = FakeNotificationProvider(error=RuntimeError("network down"))
+    repo.create(
+        Reminder(
+            id="rem-1",
+            customer_name="Maria Silva",
+            email="maria@email.com",
+            appointment_date=datetime(2025, 3, 1, 14, 0, 0, tzinfo=timezone.utc),
+            reminder_hours_before=24.0,
+            scheduled_send_at=now,
+            status=ReminderStatus.PENDING,
+        )
+    )
+    service = ReminderService(
+        repository=repo,
+        notification_provider=provider,
+        clock=lambda: now,
+    )
+
+    logs = service.send_due_reminders()
+    assert logs == []
+    failed_items = repo.list_all(status=ReminderStatus.FAILED)
+    assert len(failed_items) == 1
+    assert failed_items[0].error_message == "network down"
+    assert failed_items[0].sent_at is None

@@ -243,3 +243,54 @@ def test_list_reminders_invalid_status_returns_422() -> None:
     with TestClient(create_app()) as client:
         response = client.get("/reminders?status=INVALID")
         assert response.status_code == 422
+
+
+def test_send_due_reminders_returns_html_script_and_updates_status() -> None:
+    with TestClient(create_app()) as client:
+        due_resp = client.post(
+            "/reminders",
+            json={
+                "customerName": "Maria Silva",
+                "email": "maria@email.com",
+                "appointmentDate": "2020-01-02T14:00:00Z",
+                "reminderHoursBefore": 24,
+            },
+        )
+        assert due_resp.status_code == 201
+        due_id = due_resp.json()["id"]
+
+        future_resp = client.post(
+            "/reminders",
+            json={
+                "customerName": "Future User",
+                "email": "future@email.com",
+                "appointmentDate": "2099-01-02T14:00:00Z",
+                "reminderHoursBefore": 24,
+            },
+        )
+        assert future_resp.status_code == 201
+        future_id = future_resp.json()["id"]
+
+        send_resp = client.post("/reminders/send-due")
+        assert send_resp.status_code == 200
+        assert send_resp.headers["content-type"].startswith("text/html")
+        assert "<script>" in send_resp.text
+        assert "console.log(" in send_resp.text
+        assert "Maria Silva" in send_resp.text
+        assert "maria@email.com" in send_resp.text
+
+        sent_list = client.get("/reminders?status=SENT")
+        assert sent_list.status_code == 200
+        sent_items = sent_list.json()
+        assert len(sent_items) == 1
+        assert sent_items[0]["id"] == due_id
+        assert sent_items[0]["sentAt"] is not None
+        assert sent_items[0]["errorMessage"] is None
+
+        pending_list = client.get("/reminders?status=PENDING")
+        assert pending_list.status_code == 200
+        assert [item["id"] for item in pending_list.json()] == [future_id]
+
+        second_send = client.post("/reminders/send-due")
+        assert second_send.status_code == 200
+        assert "No due reminders to send." in second_send.text

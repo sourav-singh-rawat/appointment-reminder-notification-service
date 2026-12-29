@@ -1,10 +1,11 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
 from pydantic.alias_generators import to_camel
 
 from src.features.reminders.domain import ReminderStatus
+from src.shared import normalize_utc
 
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -24,9 +25,7 @@ class ReminderCreate(BaseModel):
     @field_validator("appointment_date")
     @classmethod
     def normalize_appointment_date(cls, value: datetime) -> datetime:
-        if value.tzinfo is None:
-            return value.replace(tzinfo=timezone.utc)
-        return value.astimezone(timezone.utc)
+        return normalize_utc(value)
 
 
 class ReminderResponse(BaseModel):
@@ -44,3 +43,5 @@ class ReminderResponse(BaseModel):
     reminder_hours_before: float
     scheduled_send_at: datetime
     status: ReminderStatus
+    sent_at: datetime | None = None
+    error_message: str | None = None

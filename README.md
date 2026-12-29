@@ -15,8 +15,8 @@ A lightweight FastAPI service for managing appointment reminders, structured wit
 
 - **Pattern:** Pragmatic Clean Architecture, organized by feature.
 - **Core / Shared Split:**
-  - `src/core/` — external I/O and infrastructure (e.g., `db/` with `domain/` protocol and `data/` SQLite implementation).
-  - `src/shared/` — pure utilities (e.g., `id_generator.py`).
+  - `src/core/` — external I/O and infrastructure (`db/`, `notifications/`).
+  - `src/shared/` — pure utilities (`clock.py`, `id_generator.py`).
   - `src/features/` — self-contained feature modules (e.g., `reminders/`).
 
 ```text
@@ -25,10 +25,13 @@ A lightweight FastAPI service for managing appointment reminders, structured wit
 ├── src/
 │   ├── app.py                  # FastAPI app factory (`create_app`), lifespan & `/health`
 │   ├── core/
-│   │   └── db/
-│   │       ├── domain/         # Driver-agnostic `DatabaseProvider` protocol
-│   │       └── data/           # `SQLiteDatabase` (`:memory:`) implementation
-│   ├── shared/                 # Pure utilities (`id_generator.py`)
+│   │   ├── db/
+│   │   │   ├── domain/         # Driver-agnostic `DatabaseProvider` protocol
+│   │   │   └── data/           # `SQLiteDatabase` (`:memory:`) implementation
+│   │   └── notifications/
+│   │       ├── domain/         # `NotificationProvider` protocol & message/result models
+│   │       └── data/           # `ConsoleNotificationProvider` implementation
+│   ├── shared/                 # Pure utilities (`clock.py`, `id_generator.py`)
 │   └── features/
 │       └── reminders/          # `domain/`, `data/`, `service.py`, `dependencies.py`, `schemas.py`, `router.py`
 └── tests/                      # Mirrors `src/` (`core/`, `features/`, `test_health.py`)
@@ -102,12 +105,22 @@ Validates and stores a reminder in SQLite with `status: "PENDING"` and computed 
   "appointmentDate": "2025-03-01T14:00:00Z",
   "reminderHoursBefore": 24.0,
   "scheduledSendAt": "2025-02-28T14:00:00Z",
-  "status": "PENDING"
+  "status": "PENDING",
+  "sentAt": null,
+  "errorMessage": null
 }
 ```
 
-`status` values: `PENDING` | `SENT` | `FAILED`.
+`status` values: `PENDING` | `PROCESSING` | `SENT` | `FAILED`.
 
 ### `GET /reminders`
 
-Returns stored reminders (`list[ReminderResponse]`), optionally filtered by status query parameter (`?status=PENDING`, `?status=SENT`, or `?status=FAILED`).
+Returns stored reminders (`list[ReminderResponse]`), optionally filtered by status query parameter (`?status=PENDING`, `?status=PROCESSING`, `?status=SENT`, or `?status=FAILED`).
+
+### `POST /reminders/send-due`
+
+Claims all due reminders (`status == "PENDING"` and `scheduledSendAt <= now`) by atomically transitioning them to `PROCESSING`, sends each via `ConsoleNotificationProvider`, then transitions to `SENT` (with `sentAt`) or `FAILED` (with `errorMessage`).
+
+**Response (`200 OK`, `text/html`):**
+
+Returns an HTML page containing a `<script>` tag that executes `console.log(...)` for each sent notification (or `"No due reminders to send."`).
