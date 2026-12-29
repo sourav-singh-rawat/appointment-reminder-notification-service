@@ -1,0 +1,13 @@
+from contextlib import AbstractContextManager
+from typing import Protocol, runtime_checkable
+
+
+@runtime_checkable
+class DatabaseProvider[TSession](Protocol):
+    def connect(self) -> None: ...
+
+    def disconnect(self) -> None: ...
+
+    def ping(self) -> bool: ...
+
+    def session(self) -> AbstractContextManager[TSession]: ...

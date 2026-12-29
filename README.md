@@ -18,6 +18,10 @@ uv run server
 uv run pytest
 ```
 
+## Database
+
+This project uses SQLite with an in-memory (`:memory:`) database via `SQLiteDatabase` (`src/core/db/data/sqlite.py`).
+
 ## Endpoints
 
 ### `GET /health`
