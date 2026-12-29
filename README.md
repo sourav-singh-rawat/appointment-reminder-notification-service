@@ -159,6 +159,24 @@ The protocol-driven layout makes scaling individual layers straightforward witho
 - **i18n & Per-User Timezones:** Store recipient locale/IANA timezone on reminders to render localized notification bodies in local time while keeping scheduling in UTC.
 - **Core Amenities & Feature Growth:** Add `src/core/{config,logger,errors}` (env settings, structured JSON logs, OpenTelemetry metrics/tracing, centralized error handlers), auth/rate limiting, new `src/features/<name>/` slices, and containerized multi-worker deployment (Uvicorn/Gunicorn).
 
+## Screenshots
+
+### 1. Server Console Output (Terminal)
+
+![Server Console Output](screenshots/00-console.png)
+
+### 2. Swagger `/docs` — `POST /reminders`
+
+![POST /reminders in Swagger UI](screenshots/01-post-reminder.png)
+
+### 3. Swagger `/docs` — `GET /reminders`
+
+![GET /reminders in Swagger UI](screenshots/02-get-reminders.png)
+
+### 4. Swagger `/docs` — `POST /reminders/send-due`
+
+![POST /reminders/send-due in Swagger UI](screenshots/03-post-send-due.png)
+
 ## Out of Scope (MVP Boundaries)
 
 Intentionally excluded for this MVP:
