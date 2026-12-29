@@ -33,7 +33,7 @@ Interactive OpenAPI docs are available at `http://127.0.0.1:8000/docs` while the
 | `GET` | `/health` | Server health check | `200 OK` |
 | `POST` | `/reminders` | Validate, compute `scheduledSendAt`, and store a reminder (`PENDING`) | `201 Created` |
 | `GET` | `/reminders` | List reminders, optionally filtered by `?status=` | `200 OK` |
-| `POST` | `/reminders/send-due` | Claim and dispatch due `PENDING` reminders (`scheduledSendAt <= now`) | `200 OK` (`text/html`) |
+| `POST` | `/reminders/send-due` | Claim and dispatch due `PENDING` reminders (`scheduledSendAt <= now`) | `200 OK` |
 
 ### `GET /health`
 
@@ -95,12 +95,12 @@ Fetches UTC `now`, atomically claims all reminders where `status == "PENDING"` a
 curl -X POST http://127.0.0.1:8000/reminders/send-due
 ```
 
-**Response (`200 OK`, `text/html`):** HTML containing a `<script>` tag that runs `console.log(...)` in the browser for each sent notification (or `"No due reminders to send."`).
+**Response (`200 OK`):** JSON array of formatted strings from `ConsoleNotificationProvider` (`[]` when no due reminders are sent).
 
-```html
-<!DOCTYPE html><html><body><script>
-console.log("Sending email to Maria Silva (maria@email.com): \"Hello Maria Silva! You have an appointment at 2025-03-01 14:00 UTC.\"");
-</script></body></html>
+```json
+[
+  "Sending email to Maria Silva (maria@email.com): \"Hello Maria Silva! You have an appointment at 2025-03-01 14:00 UTC.\""
+]
 ```
 
 ## Architecture, Patterns & Folder Structure
@@ -164,5 +164,5 @@ The protocol-driven layout makes scaling individual layers straightforward witho
 Intentionally excluded from this MVP per project guardrails:
 - Real SMTP, SendGrid, SES, SMS, or WhatsApp delivery
 - Authentication, authorization, or API key management
-- Frontend UI (only a minimal `<script>console.log(...)` HTML response for `/reminders/send-due`)
+- Frontend UI
 - Persistent external database servers, schema migrations, or cloud infrastructure/CI-CD

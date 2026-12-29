@@ -245,7 +245,9 @@ def test_list_reminders_invalid_status_returns_422() -> None:
         assert response.status_code == 422
 
 
-def test_send_due_reminders_returns_html_script_and_updates_status() -> None:
+def test_send_due_reminders_returns_json_logs_and_updates_status(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     with TestClient(create_app()) as client:
         due_resp = client.post(
             "/reminders",
@@ -271,13 +273,14 @@ def test_send_due_reminders_returns_html_script_and_updates_status() -> None:
         assert future_resp.status_code == 201
         future_id = future_resp.json()["id"]
 
+        expected_log = (
+            'Sending email to Maria Silva (maria@email.com): '
+            '"Hello Maria Silva! You have an appointment at 2020-01-02 14:00 UTC."'
+        )
         send_resp = client.post("/reminders/send-due")
         assert send_resp.status_code == 200
-        assert send_resp.headers["content-type"].startswith("text/html")
-        assert "<script>" in send_resp.text
-        assert "console.log(" in send_resp.text
-        assert "Maria Silva" in send_resp.text
-        assert "maria@email.com" in send_resp.text
+        assert send_resp.json() == [expected_log]
+        assert expected_log in capsys.readouterr().out
 
         sent_list = client.get("/reminders?status=SENT")
         assert sent_list.status_code == 200
@@ -293,4 +296,4 @@ def test_send_due_reminders_returns_html_script_and_updates_status() -> None:
 
         second_send = client.post("/reminders/send-due")
         assert second_send.status_code == 200
-        assert "No due reminders to send." in second_send.text
+        assert second_send.json() == []
