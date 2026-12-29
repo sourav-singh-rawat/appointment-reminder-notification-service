@@ -8,7 +8,7 @@ Before writing, editing, or deleting ANY code, follow this 3-step loop:
    - Reference the planned architecture and confirm compliance:
      - **Stack:** Python, FastAPI, Pydantic, `uv`, `pytest`.
      - **Pattern:** Pragmatic Clean Architecture, feature-based.
-     - **Core / Shared Split:** `core/` for external I/O (`db`, `notifications`, `logger`, `config`, `errors`); `shared/` for pure utilities (`clock`, `id_generator`).
+     - **Core / Shared Split:** `core/` for external services,amenities & I/O (e.g., `db`, `notifications`, `logger`, `config`); `shared/` for pure utilities (e.g., `clock`, `id_generator`).
    - Call out any assumptions (e.g., UTC handling, edge cases, API contract).
 2. **Brief Trade-offs (Bullet Points Only):**
    - State 1–3 concise trade-offs or risks for the proposed approach.
