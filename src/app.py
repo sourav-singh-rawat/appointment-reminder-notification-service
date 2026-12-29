@@ -25,7 +25,7 @@ def create_app(db: DatabaseProvider[sqlite3.Connection] | None = None) -> FastAP
         finally:
             database.disconnect()
 
-    app = FastAPI(title="Appointment Notification API", lifespan=lifespan)
+    app = FastAPI(title="Appointment Reminder Notification Service", lifespan=lifespan)
     app.include_router(reminders_router)
 
     @app.get("/health", response_model=HealthResponse)

@@ -1,4 +1,4 @@
-# Appointment Notification API
+# Appointment Reminder Notification Service
 
 A lightweight FastAPI backend for scheduling, querying, and dispatching appointment reminders—built with Pragmatic Clean Architecture, strict Pydantic v2 validation, dependency inversion via `typing.Protocol`, and an atomic in-memory SQLite state machine.
 
