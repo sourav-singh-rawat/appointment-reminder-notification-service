@@ -1,13 +1,13 @@
 from fastapi.testclient import TestClient
 
 from main import app
-from src.features.reminders import router as reminders_router
+from src.features.reminders.router import _reminders
 
 client = TestClient(app)
 
 
 def test_create_and_list_reminders() -> None:
-    reminders_router._reminders.clear()
+    _reminders.clear()
 
     payload = {
         "customerName": "Maria Silva",
@@ -30,7 +30,7 @@ def test_create_and_list_reminders() -> None:
 
 
 def test_create_reminder_accepts_float_hours() -> None:
-    reminders_router._reminders.clear()
+    _reminders.clear()
 
     payload = {
         "customerName": "Maria Silva",
